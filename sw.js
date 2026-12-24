@@ -1,6 +1,6 @@
 /* Offline cache for the Hans Wehr dictionary: serves saved copies with no internet, updates them in the background when online. */
-const CACHE = 'hw-offline-v5';
-const CORE = ['./', 'index.html', 'rd/reader.js', 'rd/reader.css', 'rd/pdf.min.js', 'rd/pdf.worker.min.js'];
+const CACHE = 'hw-offline-v6';
+const CORE = ['./', 'index.html', 'rd/reader.js', 'rd/reader.css', 'rd/pdf.min.js', 'rd/pdf.worker.min.js', 'q/quran.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => { })))));
