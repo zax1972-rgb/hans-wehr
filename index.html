@@ -193,13 +193,19 @@ button.mini{font-size:12px;padding:2px 8px;margin-inline-start:4px}
 .xd summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.xd summary::before{content:"▸";color:var(--acc2)}.xd[open] summary::before{content:"▾"}
 .xe{font-family:var(--ar);font-size:19px;line-height:1.8;border-top:1px solid var(--line);padding:8px 4px;text-align:right}.xe.hit{background:var(--hi);border-radius:10px}.xe .xh{font-weight:700;color:var(--acc);unicode-bidi:isolate}.qv{color:var(--acc2)}.xe.ltr{font-family:inherit;font-size:16px;line-height:1.55;text-align:left}.xe.ltr .xh{font-family:var(--ar);font-size:20px}
 .hidden{display:none!important}
+#instBtn{margin-left:auto;align-self:center;background:#f0c46e;color:#1f3b33;border:0;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+#instBtn.done{background:rgba(255,255,255,.18);color:#fff}
+#instBox{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:14px 16px;z-index:9999;font-size:14.5px}
+#instBox b.t{display:block;font-size:16px;margin-bottom:4px}
+#instBox .bar{height:10px;border-radius:5px;background:var(--chip);overflow:hidden;margin:10px 0 6px}#instBox .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#instBox .row2{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}#instBox button{border-radius:10px;padding:7px 14px}
 </style>
 <link rel="stylesheet" href="rd/reader.css">
 </head>
 <body>
 <div id="viewer" class="hidden"><div class="vbar"><button id="vClose">✕ Close</button><button id="vPrev">‹ Prev</button><span>Page <input id="vNum" inputmode="numeric"></span><button id="vNext">Next ›</button><span class="sp"></span><button id="vZoom">🔍 Zoom</button></div><div id="vScroll"><img id="vImg" alt="Dictionary page"><div id="vMsg" class="hidden"></div></div></div>
 <div id="loading"><div class="ar">قاموس هانز فير</div><div class="hint" id="loadMsg">Opening dictionary…</div></div>
-<header><h1><span class="ar">قاموس هانز فير</span> Hans Wehr Root Dictionary <small>offline · 3rd ed. · type, write, scan or live camera</small></h1></header>
+<header><h1><span class="ar">قاموس هانز فير</span> Hans Wehr Root Dictionary <small>offline · 3rd ed. · type, write, scan or live camera</small><button id="instBtn" class="hidden" title="Install the dictionary as an app and save everything for use with no internet">⬇️ Install offline app</button></h1></header>
 <main>
   <div id="dueBanner" class="hidden"></div>
   <div class="search">
@@ -2275,6 +2281,58 @@ if (typeof module !== 'undefined') module.exports = HW;
   if (qs.get('q')) search(qs.get('q')); else home();
   window.HWAPI = { search: q => { search(q); try { history.pushState({ q }, ''); } catch (e) { } }, cards: () => $('mCards').click(), opts: () => $('mOpts').click(), bookDeck: n => FC.setBookDeck(n), renameDeck: (a, b) => FC.renameDeckName(a, b), studyDeck: n => { $('mCards').click(); FC.studyDeck(n); }, deckCount: n => FC.deckCount(n) };
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('sw.js').catch(() => { }); }
+  /* ---------- "Install offline app" button: installs the app and saves every data file for use with no internet ---------- */
+  (() => {
+    const btn = document.getElementById('instBtn'); if (!btn || !location.protocol.startsWith('http')) return;
+    let deferred = null; const DONE = 'hw.offlineAll';
+    const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const saved = () => { try { return localStorage.getItem(DONE) === '1'; } catch (e) { return false; } };
+    const label = () => { const inst = standalone(); btn.classList.toggle('done', inst && saved()); btn.textContent = inst ? (saved() ? '✓ Offline app ready' : '⬇️ Save for offline') : '⬇️ Install offline app'; };
+    btn.classList.remove('hidden'); label();
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; label(); });
+    addEventListener('appinstalled', () => { deferred = null; label(); });
+    const mb = n => (n / 1048576).toFixed(n > 1e7 ? 0 : 1);
+    let box = null;
+    function panel(html) { if (!box) { box = document.createElement('div'); box.id = 'instBox'; document.body.appendChild(box); } box.innerHTML = html; return box; }
+    const close = () => { box?.remove(); box = null; };
+    let running = false;
+    async function saveAll() {
+      if (running) return; running = true;
+      panel(`<b class="t">Saving the dictionary for offline use…</b><span id="ibTxt">Getting the file list…</span><div class="bar"><i id="ibBar"></i></div><span class="hint">Keep this page open. About 120 MB – Wi-Fi is best.</span>`);
+      try { await navigator.storage?.persist?.(); } catch (e) { }
+      try {
+        const list = (await (await fetch('offline-files.json', { cache: 'no-store' })).json()).files;
+        const total = list.reduce((a, f) => a + f[1], 0); let done = 0, n = 0, fails = 0;
+        const c = await caches.open('hw-data-v1');
+        const shell = await caches.open((await caches.keys()).find(k => k.startsWith('hw-offline')) || 'hw-offline-tmp');
+        for (const u of ['./', 'index.html', 'sw.js', 'manifest.webmanifest']) { try { const r = await fetch(u); if (r.ok) await shell.put(u, r); } catch (e) { } }
+        let i = 0; const txt = () => { const t = document.getElementById('ibTxt'), b = document.getElementById('ibBar'); if (t) t.textContent = `${n} of ${list.length} files · ${mb(done)} of ${mb(total)} MB`; if (b) b.style.width = (100 * done / total).toFixed(1) + '%'; };
+        async function worker() {
+          while (i < list.length) {
+            const [u, size] = list[i++];
+            try { if (!(await caches.match(u))) { const r = await fetch(u); if (!r.ok) throw 0; await c.put(u, r); } } catch (e) { fails++; }
+            done += size; n++; txt();
+          }
+        }
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        if (fails) { panel(`<b class="t">Nearly there</b>${fails} file${fails > 1 ? 's' : ''} could not be saved (the internet may have dropped). Press the button again to finish – files already saved are skipped.<div class="row2"><button id="ibOk">OK</button></div>`); }
+        else { try { localStorage.setItem(DONE, '1'); } catch (e) { } panel(`<b class="t">✓ Ready to use offline</b>Everything – Hans Wehr, the other dictionaries, the book pages, the Qur'an, hadith and topics – is saved on this device and works with no internet.${standalone() ? '' : ' Open it from the app icon on your home screen or desktop.'}<div class="row2"><button id="ibOk" class="pri">Done</button></div>`); }
+      } catch (e) { panel(`<b class="t">Couldn't save right now</b>Please connect to the internet and press the button again.<div class="row2"><button id="ibOk">OK</button></div>`); }
+      document.getElementById('ibOk')?.addEventListener('click', close); running = false; label();
+    }
+    btn.addEventListener('click', async () => {
+      if (!standalone()) {
+        if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) { } deferred = null; }
+        else {
+          const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          panel(`<b class="t">Install the app</b>${ios ? 'In Safari, tap the <b>Share</b> button (□↑) then <b>Add to Home Screen</b>.' : 'In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> (on a computer there is also an install icon at the right of the address bar). If you have already installed it, open it from its icon.'} The offline data is being saved now as well.<div class="row2"><button id="ibGo" class="pri">OK</button></div>`);
+          await new Promise(r => document.getElementById('ibGo').onclick = r);
+        }
+      }
+      saveAll();
+    });
+  })();
+
 })();
 
 /* ---------- on-device OCR (Tesseract, Arabic model, fully embedded) ---------- */
